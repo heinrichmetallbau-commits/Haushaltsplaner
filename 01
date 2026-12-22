@@ -1,0 +1,2059 @@
+```html
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HausQuest – Gamifizierter Haushaltsplaner für 2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            obsidian: '#090d16',
+            panel: '#111827',
+            card: '#1e293b',
+          },
+          animation: {
+            'bounce-short': 'bounceShort 0.4s cubic-bezier(0.28, 0.84, 0.42, 1)',
+            'pop-in': 'popIn 0.28s cubic-bezier(0.16, 1, 0.3, 1)',
+            'pulse-glow': 'pulseGlow 2s infinite',
+            'flame': 'flame 0.6s ease-in-out infinite alternate',
+          },
+          keyframes: {
+            bounceShort: {
+              '0%, 100%': { transform: 'scale(1)' },
+              '40%': { transform: 'scale(1.07)' },
+              '70%': { transform: 'scale(0.96)' },
+            },
+            popIn: {
+              '0%': { opacity: '0', transform: 'scale(0.94) translateY(6px)' },
+              '100%': { opacity: '1', transform: 'scale(1) translateY(0)' },
+            },
+            pulseGlow: {
+              '0%, 100%': { boxShadow: '0 0 0 0 rgba(16, 185, 129, 0.35)' },
+              '50%': { boxShadow: '0 0 20px 4px rgba(16, 185, 129, 0.55)' },
+            },
+            flame: {
+              '0%': { transform: 'scale(1) rotate(-3deg)' },
+              '100%': { transform: 'scale(1.15) rotate(3deg)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* ============================================================
+       CUSTOM DARK-MODE & DOPAMIN-ENGINE STYLES
+       ============================================================ */
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      background-color: #090d16;
+      color: #f8fafc;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Schwebende +XP / +Coins Popups */
+    .floating-xp {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      font-weight: 900;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9);
+      animation: floatUpFade 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes floatUpFade {
+      0%   { opacity: 0; transform: translate(-50%, 0) scale(0.75); }
+      18%  { opacity: 1; transform: translate(-50%, -18px) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -88px) scale(0.95); }
+    }
+
+    /* Konfetti Canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 9998;
+    }
+
+    /* Dezente Dark-Mode Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Taktiles Feedback für 1-Tap-Buttons */
+    .tap-btn {
+      transition: transform 0.12s ease, box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .tap-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Glühende Fortschrittsbalken */
+    .progress-bar-fill {
+      transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Safe Area für iOS Bottom-Bar */
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body class="bg-[#090d16] text-slate-100 min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-200">
+
+  <!-- Vollbild-Konfetti-Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Toast-Container (Erfolge, Partner-Live-Feedback, Undo) -->
+  <div id="toast-container" class="fixed top-4 right-3 left-3 sm:left-auto sm:right-4 sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Combo-Banner -->
+  <div id="combo-banner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
+    <div class="flex items-center gap-2 px-5 py-2 rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-slate-950 font-black text-sm sm:text-base shadow-2xl shadow-orange-500/40 border border-amber-200/60 animate-bounce-short">
+      <span class="text-lg animate-flame">🔥</span>
+      <span id="combo-text">2x COMBO! +25% BONUS</span>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       APP SHELL: DESKTOP SIDEBAR + STICKY HEADER + MAIN + MOBILE NAV
+       ============================================================ -->
+  <div class="flex flex-1 min-h-screen">
+
+    <!-- Desktop Sidebar -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 bg-[#111827] border-r border-slate-800 p-4 sticky top-0 h-screen">
+      <div class="flex items-center gap-3 px-2 py-2 mb-6">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-slate-950 font-black text-xl shadow-lg shadow-emerald-500/25">
+          🏠
+        </div>
+        <div>
+          <h1 class="font-black text-lg tracking-tight text-white leading-none">HausQuest</h1>
+          <span class="text-xs text-emerald-400 font-semibold">2-Handy Koop-Sync</span>
+        </div>
+      </div>
+
+      <!-- Dynamisch aus APP_MODULES gerendert -->
+      <nav id="desktop-nav" class="flex-1 flex flex-col gap-1.5"></nav>
+
+      <!-- Raum-Code & Einstellungen unten -->
+      <div class="pt-4 border-t border-slate-800 space-y-2">
+        <button onclick="openSettingsModal()" class="tap-btn w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 border border-slate-700/80 text-sm font-semibold text-slate-200">
+          <span class="flex items-center gap-2"><span>⚙️</span> Raum & Sync</span>
+          <span id="sidebar-room-code" class="text-xs font-mono text-cyan-300 bg-cyan-950/70 px-2 py-0.5 rounded-md border border-cyan-500/30">---</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Hauptbereich -->
+    <div class="flex-1 flex flex-col min-w-0 pb-24 lg:pb-8">
+
+      <!-- Kompakter Sticky Top Header -->
+      <header class="sticky top-0 z-30 bg-[#090d16]/90 backdrop-blur-xl border-b border-slate-800/90 px-3 sm:px-6 py-2.5">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+
+          <!-- Links: Sync-Status & Raum-Code-Button -->
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="lg:hidden w-9 h-9 shrink-0 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-md shadow-emerald-500/20">
+              🏠
+            </div>
+            <button onclick="openSettingsModal()" title="Raum teilen oder wechseln" class="tap-btn flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#111827] hover:bg-[#1e293b] border border-slate-700/80 min-w-0">
+              <span id="sync-dot" class="w-2.5 h-2.5 shrink-0 rounded-full bg-amber-400 animate-pulse"></span>
+              <div class="text-left leading-tight min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span id="header-room-code" class="text-xs font-mono font-bold text-cyan-300 truncate">LADEN...</span>
+                </div>
+                <div id="sync-status-label" class="text-[10px] font-semibold text-amber-300">Sync...</div>
+              </div>
+            </button>
+          </div>
+
+          <!-- Rechts: 1-Tap Spielerwechsel + Mute + Einstellungen -->
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button onclick="switchActivePlayer()" title="Spieler wechseln (1-Tap)" class="tap-btn flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#111827] hover:bg-[#1e293b] border border-slate-700/90">
+              <span id="header-player-avatar" class="text-lg leading-none">🦊</span>
+              <div class="text-left leading-tight">
+                <div id="header-player-name" class="text-xs sm:text-sm font-bold text-white max-w-[76px] sm:max-w-none truncate">Alex</div>
+                <div class="text-[10px] text-amber-400 font-bold"><span id="header-player-coins">0</span> 🪙</div>
+              </div>
+              <span class="text-slate-400 text-xs">⇄</span>
+            </button>
+
+            <button id="mute-btn" onclick="toggleMute()" title="Sound ein/aus" class="tap-btn w-10 h-10 rounded-xl bg-[#111827] hover:bg-[#1e293b] border border-slate-800 flex items-center justify-center text-base">
+              🔊
+            </button>
+
+            <button onclick="openSettingsModal()" title="Einstellungen & Sync" class="tap-btn w-10 h-10 rounded-xl bg-[#111827] hover:bg-[#1e293b] border border-slate-800 flex items-center justify-center text-base">
+              ⚙️
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Dynamischer Modul-Inhalt -->
+      <main id="app-content" class="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
+        <!-- Wird von renderApp() befüllt -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Feste Mobile Bottom-Navigation -->
+  <nav id="mobile-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-[#111827]/95 backdrop-blur-xl border-t border-slate-800 px-1.5 pt-1.5 safe-bottom flex items-center justify-around"></nav>
+
+  <!-- ============================================================
+       MODALS (LEVEL-UP, EINSTELLUNGEN, FORMULARE)
+       ============================================================ -->
+
+  <!-- Level-Up Feier Modal -->
+  <div id="levelup-modal" class="hidden fixed inset-0 z-50 bg-[#090d16]/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-[#111827] border-2 border-amber-400/70 rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl shadow-amber-500/20 animate-pop-in">
+      <div class="text-6xl mb-3 animate-bounce">🏆</div>
+      <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 font-black text-xs uppercase tracking-wider mb-2">
+        Team Level Up!
+      </div>
+      <h2 id="levelup-title" class="text-2xl font-black text-white mb-1">Level 2 erreicht!</h2>
+      <p id="levelup-rank" class="text-emerald-400 font-bold text-base mb-4">Neuer Rang: Ordnungs-Hüter</p>
+      <p class="text-sm text-slate-300 mb-6">Starkes Teamwork! Beide Spieler erhalten +50 Bonus-Münzen 🪙.</p>
+      <button onclick="closeModal('levelup-modal')" class="tap-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-black text-base shadow-lg shadow-amber-500/30">
+        Weiter abräumen! 🚀
+      </button>
+    </div>
+  </div>
+
+  <!-- Einstellungen, Sync & Module Modal -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-[#090d16]/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-[#111827] border border-slate-700/80 rounded-3xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl animate-pop-in">
+      <div class="flex items-center justify-between p-4 sm:p-5 border-b border-slate-800">
+        <h2 class="text-lg sm:text-xl font-black text-white flex items-center gap-2"><span>⚙️</span> Sync, Profile & Module</h2>
+        <button onclick="closeModal('settings-modal')" class="tap-btn w-9 h-9 rounded-xl bg-[#1e293b] hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+      <div id="settings-modal-body" class="p-4 sm:p-5 overflow-y-auto space-y-6"></div>
+    </div>
+  </div>
+
+  <!-- Generisches Formular-Modal -->
+  <div id="form-modal" class="hidden fixed inset-0 z-50 bg-[#090d16]/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="bg-[#111827] border border-slate-700/80 rounded-3xl max-w-md w-full shadow-2xl animate-pop-in">
+      <div class="flex items-center justify-between p-4 sm:p-5 border-b border-slate-800">
+        <h2 id="form-modal-title" class="text-lg font-black text-white">Neu erstellen</h2>
+        <button onclick="closeModal('form-modal')" class="tap-btn w-9 h-9 rounded-xl bg-[#1e293b] hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+      <div id="form-modal-body" class="p-4 sm:p-5"></div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       JAVASCRIPT: FIREBASE FIRESTORE SYNC + DOPAMIN-ENGINE + MODULE
+       ============================================================ -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* ============================================================
+       0. EIGENE FIREBASE-KONFIGURATION (FÜR SELF-HOSTING / GITHUB PAGES)
+       Wenn du die Datei selbst hostest, trage hier deine Daten aus der
+       Firebase Console ein. In der Canvas-Vorschau wird automatisch
+       __firebase_config verwendet.
+       ============================================================ */
+    const CUSTOM_FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    /* ============================================================
+       1. KONSTANTEN, RÄNGE, ERFOLGE & STANDARDDATEN
+       ============================================================ */
+    const RANKS = [
+      { level: 1, name: "Staub-Lehrling", minXp: 0, icon: "🧹" },
+      { level: 2, name: "Ordnungs-Hüter", minXp: 250, icon: "✨" },
+      { level: 3, name: "Glanz-Kommandant", minXp: 650, icon: "🛡️" },
+      { level: 4, name: "Team-Architekt", minXp: 1200, icon: "⚡" },
+      { level: 5, name: "Haushalts-Legende", minXp: 2000, icon: "👑" },
+      { level: 6, name: "Domizil-Titan", minXp: 3200, icon: "💎" },
+    ];
+
+    const CLEANING_DIFFICULTIES = {
+      easy:   { label: "Leicht", xp: 15, coins: 10, badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
+      medium: { label: "Mittel", xp: 30, coins: 20, badge: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
+      boss:   { label: "Boss",   xp: 60, coins: 45, badge: "bg-rose-500/15 text-rose-300 border-rose-500/30" },
+    };
+
+    const QUEST_DIFFICULTIES = {
+      easy:   { label: "Mini",   xp: 15, coins: 10, badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
+      medium: { label: "Normal", xp: 30, coins: 20, badge: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
+      boss:   { label: "Episch", xp: 60, coins: 45, badge: "bg-violet-500/15 text-violet-300 border-violet-500/30" },
+    };
+
+    const INTERVALS = {
+      daily:    { label: "Täglich", days: 1 },
+      every3:   { label: "Alle 3 Tage", days: 3 },
+      weekly:   { label: "Wöchentlich", days: 7 },
+      biweekly: { label: "Alle 2 Wochen", days: 14 },
+      monthly:  { label: "Monatlich", days: 30 },
+    };
+
+    const SHOPPING_CATEGORIES = ["Obst & Gemüse", "Kühlung", "Vorrat", "Drogerie", "Sonstiges"];
+
+    const QUICK_SHOPPING_CHIPS = [
+      { name: "Milch", category: "Kühlung" },
+      { name: "Brot", category: "Vorrat" },
+      { name: "Eier", category: "Kühlung" },
+      { name: "Kaffee", category: "Vorrat" },
+      { name: "Obst", category: "Obst & Gemüse" },
+      { name: "Waschmittel", category: "Drogerie" },
+    ];
+
+    const ACHIEVEMENTS_DEF = [
+      { id: "first_step",   title: "Erster Schritt", desc: "Erste Aufgabe erledigt", icon: "✨", coins: 20, check: (s) => (s.stats?.totalCompleted || 0) >= 1 },
+      { id: "teamplayer",   title: "Teamplayer",     desc: "Beide Spieler haben Punkte gesammelt", icon: "🤝", coins: 35, check: (s) => (s.players?.p1?.xp || 0) > 0 && (s.players?.p2?.xp || 0) > 0 },
+      { id: "putzteufel",   title: "Putzteufel",     desc: "10 Putzaufgaben abgehakt", icon: "🧹", coins: 40, check: (s) => (s.stats?.cleaningCompleted || 0) >= 10 },
+      { id: "combo_king",   title: "Combo-König",    desc: "Eine 3x Combo erreicht", icon: "🔥", coins: 30, check: (s) => (s.stats?.maxCombo || 0) >= 3 },
+      { id: "shop_pro",     title: "Einkaufsprofi",  desc: "Einen Einkauf komplett abgeschlossen", icon: "🛒", coins: 25, check: (s) => (s.stats?.shoppingTrips || 0) >= 1 },
+      { id: "weekly_goal",  title: "Wochenziel",     desc: "Das gemeinsame Wochenziel geknackt", icon: "🏆", coins: 60, check: (s) => (s.team?.weeklyXp || 0) >= (s.team?.weeklyGoal || 500) },
+    ];
+
+    const FUTURE_EXTENSIONS = [
+      { id: "mealplan", title: "Essensplan", desc: "Wochen-Speiseplan mit 1-Tap-Zutaten für den Einkauf", icon: "🍽️" },
+      { id: "budget",   title: "Haushaltskasse", desc: "Gemeinsame Ausgaben fair 50/50 tracken", icon: "💶" },
+      { id: "plants",   title: "Pflanzenpflege", desc: "Gieß- & Dünger-Timer für eure Zimmerpflanzen", icon: "🪴" },
+    ];
+
+    function getTodayKey() {
+      return new Date().toISOString().split('T')[0];
+    }
+
+    function formatTime24(ts) {
+      return new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+
+    function generateRoomCode() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let suffix = "";
+      for (let i = 0; i < 3; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
+      return `HAUS-${suffix}`;
+    }
+
+    function createDefaultState(roomCode) {
+      const now = Date.now();
+      const dayMs = 86400000;
+      return {
+        roomCode,
+        updatedAt: now,
+        lastAction: null,
+        team: {
+          xp: 0,
+          level: 1,
+          weeklyXp: 0,
+          weeklyGoal: 500,
+          weeklyBonusClaimed: false,
+        },
+        players: {
+          p1: { id: "p1", name: "Alex", avatar: "🦊", xp: 0, coins: 40, streak: 1, lastActiveDay: getTodayKey() },
+          p2: { id: "p2", name: "Sam",  avatar: "🐼", xp: 0, coins: 40, streak: 1, lastActiveDay: getTodayKey() },
+        },
+        cleaningTasks: [
+          { id: "c1", title: "Küche abwischen & Spüle glänzen", room: "Küche", interval: "daily", difficulty: "easy", lastDone: now - dayMs * 1.2 },
+          { id: "c2", title: "Müll & Biomüll rausbringen", room: "Küche", interval: "every3", difficulty: "easy", lastDone: now - dayMs * 3.1 },
+          { id: "c3", title: "Staubsaugen (Wohnzimmer & Flur)", room: "Wohnzimmer", interval: "weekly", difficulty: "medium", lastDone: now - dayMs * 7.2 },
+          { id: "c4", title: "Bad, Dusche & Waschbecken reinigen", room: "Bad", interval: "weekly", difficulty: "medium", lastDone: now - dayMs * 6.8 },
+          { id: "c5", title: "Bettwäsche wechseln", room: "Schlafzimmer", interval: "biweekly", difficulty: "medium", lastDone: now - dayMs * 10 },
+          { id: "c6", title: "Kühlschrank komplett auswischen", room: "Küche", interval: "monthly", difficulty: "boss", lastDone: now - dayMs * 31 },
+        ],
+        shoppingItems: [
+          { id: "s1", name: "Hafermilch", category: "Kühlung", checked: false, addedBy: "p1" },
+          { id: "s2", name: "Sauerteigbrot", category: "Vorrat", checked: false, addedBy: "p2" },
+          { id: "s3", name: "Äpfel & Bananen", category: "Obst & Gemüse", checked: false, addedBy: "p1" },
+          { id: "s4", name: "Spülmittel", category: "Drogerie", checked: true, addedBy: "p2" },
+        ],
+        quests: [
+          { id: "q1", title: "Paket bei der Post abholen", difficulty: "easy", assignedTo: "any", recurring: false, done: false },
+          { id: "q2", title: "Pflanzen gießen", difficulty: "easy", assignedTo: "p2", recurring: true, done: false },
+          { id: "q3", title: "Keller-Regal ausmisten", difficulty: "boss", assignedTo: "both", recurring: false, done: false },
+        ],
+        rewards: [
+          { id: "r1", title: "Filmabend-Wahl", desc: "Du bestimmst Film & Snacks!", cost: 60, icon: "🎬" },
+          { id: "r2", title: "Lieblingsessen kochen", desc: "Partner kocht dein Wunschgericht", cost: 120, icon: "🍝" },
+          { id: "r3", title: "15 Min. Massage", desc: "Entspannung pur nach Feierabend", cost: 100, icon: "💆" },
+          { id: "r4", title: "Spülmaschinen-Joker", desc: "Einmal komplett aussetzen!", cost: 50, icon: "🃏" },
+        ],
+        vouchers: [],
+        unlockedAchievements: [],
+        activityFeed: [
+          { id: "a0", text: "HausQuest-Raum gestartet – auf gutes Teamwork!", time: now, icon: "🚀" }
+        ],
+        stats: {
+          totalCompleted: 0,
+          cleaningCompleted: 0,
+          maxCombo: 1,
+          shoppingTrips: 0,
+          rewardsRedeemed: 0,
+        },
+        enabledModules: {
+          dashboard: true,
+          cleaning: true,
+          shopping: true,
+          quests: true,
+          rewards: true,
+        }
+      };
+    }
+
+    /* ============================================================
+       2. GLOBALER STATE, GERÄTE-ID & FILTER-ZUSTÄNDE
+       ============================================================ */
+    const deviceClientId = 'dev_' + Math.random().toString(36).slice(2, 10);
+    let appState = null;
+    let activeTab = "dashboard";
+    let activePlayerId = "p1";
+    let isMuted = false;
+    let comboCount = 0;
+    let comboTimer = null;
+    let lastProcessedActionId = null;
+
+    // UI-Filter
+    let cleaningFilter = "all";   // all | due | Küche | Bad | Wohnzimmer | ...
+    let questFilter = "open";     // open | mine | done
+    let cartExpanded = true;      // Einklappbare "Im Wagen"-Liste
+    let selectedShoppingCat = "Sonstiges";
+
+    // Undo-Snapshot
+    let lastUndoState = null;
+
+    // Firebase Referenzen
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubscribeRoom = null;
+    let isFirebaseReady = false;
+    let isCanvasFirebase = false;
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'hausquest-app';
+
+    function safeGetLS(key, fallback) {
+      try { return window.localStorage.getItem(key) || fallback; } catch { return fallback; }
+    }
+    function safeSetLS(key, val) {
+      try { window.localStorage.setItem(key, val); } catch {}
+    }
+
+    /* ============================================================
+       3. DOPAMIN-ENGINE: WEB AUDIO API + KONFETTI + POPUPS + TOASTS
+       ============================================================ */
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playSound(type, combo = 1) {
+      if (isMuted) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      if (type === 'chime') {
+        // Aufsteigender Erfolgs-Chime – Tonhöhe steigt mit Combo!
+        const pitchBoost = Math.min(1.6, 1 + (combo - 1) * 0.14);
+        const freqs = [523.25 * pitchBoost, 659.25 * pitchBoost];
+        freqs.forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(f, now + idx * 0.06);
+          gain.gain.setValueAtTime(0.16, now + idx * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.24);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(now + idx * 0.06); osc.stop(now + idx * 0.06 + 0.25);
+        });
+      } else if (type === 'pop') {
+        // Knackiger Einkaufs-Pop
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(380, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.07);
+        gain.gain.setValueAtTime(0.14, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.13);
+      } else if (type === 'coin') {
+        // Münz-Klingeln
+        [987.77, 1318.51].forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + idx * 0.08);
+          gain.gain.setValueAtTime(0.15, now + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.22);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(now + idx * 0.08); osc.stop(now + idx * 0.08 + 0.23);
+        });
+      } else if (type === 'fanfare') {
+        // Level-Up-Fanfare
+        [523.25, 659.25, 783.99, 1046.50].forEach((f, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + idx * 0.08);
+          gain.gain.setValueAtTime(0.16, now + idx * 0.08);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.45);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(now + idx * 0.08); osc.stop(now + idx * 0.08 + 0.46);
+        });
+      } else if (type === 'partner') {
+        // Dezenter Partner-Sync-Ton
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.14);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(now); osc.stop(now + 0.26);
+      }
+    }
+
+    // HTML5-Canvas-Konfetti
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const cCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiAnimId = null;
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfetti);
+    resizeConfetti();
+
+    function spawnConfetti(x = window.innerWidth / 2, y = window.innerHeight / 2, count = 42) {
+      const colors = ['#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#f43f5e', '#fde047'];
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 8;
+        confettiParticles.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 3.5,
+          size: 5 + Math.random() * 6,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rot: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 14,
+          life: 1,
+          decay: 0.015 + Math.random() * 0.015
+        });
+      }
+      if (!confettiAnimId) animateConfetti();
+    }
+
+    function animateConfetti() {
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiParticles = confettiParticles.filter(p => p.life > 0);
+      for (const p of confettiParticles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.22;
+        p.vx *= 0.985;
+        p.rot += p.vRot;
+        p.life -= p.decay;
+        cCtx.save();
+        cCtx.globalAlpha = Math.max(0, p.life);
+        cCtx.translate(p.x, p.y);
+        cCtx.rotate((p.rot * Math.PI) / 180);
+        cCtx.fillStyle = p.color;
+        cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+        cCtx.restore();
+      }
+      confettiAnimId = confettiParticles.length > 0 ? requestAnimationFrame(animateConfetti) : null;
+    }
+
+    function spawnFloatingPopup(text, x, y, colorClass = "text-emerald-400") {
+      const el = document.createElement('div');
+      el.className = `floating-xp text-base sm:text-xl ${colorClass}`;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      el.textContent = text;
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 1200);
+    }
+
+    function showToast(title, subtitle = "", icon = "✨", accent = "border-emerald-500/50", undoCallback = null) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-3 p-3.5 rounded-2xl bg-[#111827]/95 backdrop-blur-xl border ${accent} shadow-2xl animate-pop-in`;
+      const undoId = undoCallback ? 'undo_' + Date.now() : null;
+      toast.innerHTML = `
+        <div class="text-2xl leading-none shrink-0">${icon}</div>
+        <div class="min-w-0 flex-1">
+          <div class="font-bold text-sm text-white truncate">${title}</div>
+          ${subtitle ? `<div class="text-xs text-slate-300 truncate">${subtitle}</div>` : ''}
+        </div>
+        ${undoId ? `<button id="${undoId}" class="tap-btn shrink-0 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-amber-300">Rückgängig</button>` : ''}
+      `;
+      container.appendChild(toast);
+
+      if (undoId && undoCallback) {
+        document.getElementById(undoId).addEventListener('click', () => {
+          undoCallback();
+          toast.remove();
+        });
+      }
+
+      setTimeout(() => {
+        if (!toast.isConnected) return;
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(-8px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, undoCallback ? 5000 : 3500);
+    }
+
+    /* ============================================================
+       4. GAMIFICATION-LOGIK (XP, COMBO, STREAK, LEVEL-UP, ERFOLGE)
+       ============================================================ */
+    function getRankForXp(xp) {
+      let current = RANKS[0];
+      for (const r of RANKS) if (xp >= r.minXp) current = r;
+      return current;
+    }
+
+    function getNextRank(xp) {
+      for (const r of RANKS) if (xp < r.minXp) return r;
+      return null;
+    }
+
+    function awardCompletion({ baseXp, baseCoins, activityText, icon = "✅", event = null, isCleaning = false, sound = "chime", showConfetti = true, enableUndo = false }) {
+      if (enableUndo) {
+        lastUndoState = JSON.parse(JSON.stringify(appState));
+      }
+
+      const player = appState.players[activePlayerId];
+      const today = getTodayKey();
+
+      // Tages-Streak aktualisieren
+      if (player.lastActiveDay !== today) {
+        const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+        player.streak = (player.lastActiveDay === yesterday) ? (player.streak || 0) + 1 : 1;
+        player.lastActiveDay = today;
+      }
+
+      // Live-Combo-System (14 Sekunden Zeitfenster)
+      comboCount++;
+      clearTimeout(comboTimer);
+      comboTimer = setTimeout(() => {
+        comboCount = 0;
+        document.getElementById('combo-banner').classList.add('hidden');
+      }, 14000);
+
+      let multiplier = 1;
+      if (comboCount >= 2) {
+        multiplier = Math.min(2.5, 1 + (comboCount - 1) * 0.25);
+        document.getElementById('combo-text').textContent = `${comboCount}x COMBO! +${Math.round((multiplier - 1) * 100)}% XP`;
+        document.getElementById('combo-banner').classList.remove('hidden');
+      }
+
+      const earnedXp = Math.round(baseXp * multiplier);
+      const earnedCoins = Math.round(baseCoins * multiplier);
+      const oldLevel = getRankForXp(appState.team.xp).level;
+
+      // Punkte gutschreiben
+      player.xp += earnedXp;
+      player.coins += earnedCoins;
+      appState.team.xp += earnedXp;
+      appState.team.weeklyXp += earnedXp;
+      appState.stats.totalCompleted = (appState.stats.totalCompleted || 0) + 1;
+      if (isCleaning) appState.stats.cleaningCompleted = (appState.stats.cleaningCompleted || 0) + 1;
+      appState.stats.maxCombo = Math.max(appState.stats.maxCombo || 1, comboCount);
+
+      // Wochenziel-Team-Bonus prüfen
+      if (!appState.team.weeklyBonusClaimed && appState.team.weeklyXp >= appState.team.weeklyGoal) {
+        appState.team.weeklyBonusClaimed = true;
+        appState.players.p1.coins += 50;
+        appState.players.p2.coins += 50;
+        showToast("Wochenziel geknackt! 🎯", "Team-Bonus: +50 🪙 für beide Spieler!", "🏆", "border-amber-400/70");
+        playSound('fanfare');
+        spawnConfetti(window.innerWidth / 2, window.innerHeight / 3, 100);
+      }
+
+      // Aktivitäts-Log + Live-Partner-Action-Signal
+      const actionId = 'act_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+      appState.activityFeed.unshift({
+        id: actionId,
+        text: `${player.avatar} ${player.name}: ${activityText} (+${earnedXp} XP)`,
+        time: Date.now(),
+        icon
+      });
+      if (appState.activityFeed.length > 35) appState.activityFeed.pop();
+
+      appState.lastAction = {
+        id: actionId,
+        clientId: deviceClientId,
+        playerName: player.name,
+        playerAvatar: player.avatar,
+        text: activityText,
+        xp: earnedXp,
+        icon
+      };
+      lastProcessedActionId = actionId;
+
+      // Feedback an Klickposition
+      const cx = event?.clientX || window.innerWidth / 2;
+      const cy = event?.clientY || window.innerHeight / 2;
+      spawnFloatingPopup(`+${earnedXp} XP  +${earnedCoins} 🪙`, cx, cy, comboCount >= 2 ? "text-amber-300" : "text-emerald-400");
+      if (showConfetti) spawnConfetti(cx, cy, comboCount >= 2 ? 60 : 34);
+      playSound(sound, comboCount);
+
+      // Level-Up prüfen
+      const newRank = getRankForXp(appState.team.xp);
+      if (newRank.level > oldLevel) {
+        appState.team.level = newRank.level;
+        appState.players.p1.coins += 50;
+        appState.players.p2.coins += 50;
+        playSound('fanfare');
+        spawnConfetti(window.innerWidth / 2, window.innerHeight / 3, 120);
+        document.getElementById('levelup-title').textContent = `Level ${newRank.level} erreicht!`;
+        document.getElementById('levelup-rank').textContent = `Neuer Rang: ${newRank.icon} ${newRank.name}`;
+        document.getElementById('levelup-modal').classList.remove('hidden');
+      }
+
+      checkAchievements();
+      saveState();
+      renderApp();
+
+      if (enableUndo) {
+        showToast(`${activityText} erledigt!`, `+${earnedXp} XP · +${earnedCoins} 🪙`, icon, "border-emerald-500/50", () => {
+          if (lastUndoState) {
+            appState = lastUndoState;
+            lastUndoState = null;
+            saveState();
+            renderApp();
+            showToast("Rückgängig gemacht", "Zustand wiederhergestellt", "↩️", "border-amber-500/50");
+          }
+        });
+      }
+    }
+
+    function checkAchievements() {
+      if (!appState.unlockedAchievements) appState.unlockedAchievements = [];
+      for (const ach of ACHIEVEMENTS_DEF) {
+        if (!appState.unlockedAchievements.includes(ach.id) && ach.check(appState)) {
+          appState.unlockedAchievements.push(ach.id);
+          appState.players[activePlayerId].coins += ach.coins;
+          playSound('fanfare');
+          showToast(`Erfolg: ${ach.title} (+${ach.coins} 🪙)`, ach.desc, ach.icon, "border-amber-400/70");
+        }
+      }
+    }
+
+    /* ============================================================
+       5. FIREBASE FIRESTORE ECHTZEIT-SYNC (2 HANDYS + LOCAL FALLBACK)
+       ============================================================ */
+    function setSyncStatus(mode, roomCode) {
+      const codeEl = document.getElementById('header-room-code');
+      const sideEl = document.getElementById('sidebar-room-code');
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-status-label');
+
+      if (codeEl && roomCode) codeEl.textContent = roomCode;
+      if (sideEl && roomCode) sideEl.textContent = roomCode;
+
+      if (mode === 'live') {
+        dot.className = "w-2.5 h-2.5 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399] animate-pulse";
+        label.className = "text-[10px] font-bold text-emerald-400";
+        label.textContent = "Live";
+      } else if (mode === 'syncing') {
+        dot.className = "w-2.5 h-2.5 shrink-0 rounded-full bg-amber-400 animate-pulse";
+        label.className = "text-[10px] font-bold text-amber-300";
+        label.textContent = "Sync...";
+      } else {
+        dot.className = "w-2.5 h-2.5 shrink-0 rounded-full bg-rose-500";
+        label.className = "text-[10px] font-bold text-rose-400";
+        label.textContent = "Lokal";
+      }
+    }
+
+    function getRoomDocRef(roomCode) {
+      if (isCanvasFirebase) {
+        return doc(db, 'artifacts', appId, 'public', 'data', 'hausquest_rooms', roomCode);
+      }
+      return doc(db, 'hausquest_rooms', roomCode);
+    }
+
+    function loadLocalFallback(roomCode) {
+      try {
+        const raw = safeGetLS(`hausquest_state_${roomCode}`, '');
+        if (raw) return JSON.parse(raw);
+      } catch {}
+      return createDefaultState(roomCode);
+    }
+
+    function saveLocalFallback() {
+      if (!appState?.roomCode) return;
+      try { safeSetLS(`hausquest_state_${appState.roomCode}`, JSON.stringify(appState)); } catch {}
+    }
+
+    async function initFirebaseAndRoom() {
+      // 1. Raum-Code aus URL (?room=HAUS-7K2) oder localStorage lesen
+      const params = new URLSearchParams(window.location.search);
+      const urlRoom = params.get('room')?.trim().toUpperCase();
+      const savedRoom = safeGetLS('hausquest_room_code', '');
+      const roomCode = (urlRoom && urlRoom.length >= 3) ? urlRoom : (savedRoom || generateRoomCode());
+
+      safeSetLS('hausquest_room_code', roomCode);
+      activePlayerId = safeGetLS('hausquest_player_id', 'p1');
+      setSyncStatus('syncing', roomCode);
+
+      // 2. Firebase-Config ermitteln (Canvas-Umgebung oder CUSTOM_FIREBASE_CONFIG)
+      let firebaseConfig = null;
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          firebaseConfig = JSON.parse(__firebase_config);
+          isCanvasFirebase = true;
+        } catch {}
+      } else if (CUSTOM_FIREBASE_CONFIG.apiKey && CUSTOM_FIREBASE_CONFIG.projectId) {
+        firebaseConfig = CUSTOM_FIREBASE_CONFIG;
+        isCanvasFirebase = false;
+      }
+
+      if (firebaseConfig) {
+        try {
+          const app = initializeApp(firebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          // Authentifizierung VOR Firestore-Zugriffen
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+          currentUser = auth.currentUser;
+          isFirebaseReady = true;
+
+          await connectToRoom(roomCode);
+          return;
+        } catch (err) {
+          console.warn("Firebase nicht erreichbar, nutze lokalen Modus:", err);
+        }
+      }
+
+      // Fallback auf localStorage
+      appState = loadLocalFallback(roomCode);
+      setSyncStatus('local', roomCode);
+      renderApp();
+    }
+
+    async function connectToRoom(roomCode) {
+      const cleanCode = roomCode.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (cleanCode.length < 3) return;
+
+      safeSetLS('hausquest_room_code', cleanCode);
+      setSyncStatus('syncing', cleanCode);
+
+      // URL aktualisieren ohne Reload (falls erlaubt)
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('room', cleanCode);
+        window.history.replaceState({}, '', url);
+      } catch {}
+
+      if (unsubscribeRoom) {
+        unsubscribeRoom();
+        unsubscribeRoom = null;
+      }
+
+      if (!isFirebaseReady || !currentUser || !db) {
+        appState = loadLocalFallback(cleanCode);
+        setSyncStatus('local', cleanCode);
+        renderApp();
+        return;
+      }
+
+      const roomRef = getRoomDocRef(cleanCode);
+
+      try {
+        const snap = await getDoc(roomRef);
+        if (!snap.exists()) {
+          const initial = createDefaultState(cleanCode);
+          await setDoc(roomRef, initial);
+        }
+
+        unsubscribeRoom = onSnapshot(roomRef, (docSnap) => {
+          if (docSnap.exists()) {
+            const incoming = docSnap.data();
+
+            // Live-Partner-Feedback prüfen (wenn anderes Handy eine Aktion ausgelöst hat)
+            if (
+              appState &&
+              incoming.lastAction &&
+              incoming.lastAction.id !== lastProcessedActionId &&
+              incoming.lastAction.clientId !== deviceClientId
+            ) {
+              lastProcessedActionId = incoming.lastAction.id;
+              const a = incoming.lastAction;
+              playSound('partner');
+              showToast(
+                `⚡ ${a.playerName} war aktiv!`,
+                `"${a.text}" erledigt (+${a.xp} XP)`,
+                a.icon || "⚡",
+                "border-cyan-400/70"
+              );
+            } else if (incoming.lastAction) {
+              lastProcessedActionId = incoming.lastAction.id;
+            }
+
+            appState = incoming;
+            saveLocalFallback();
+            setSyncStatus('live', cleanCode);
+            renderApp();
+          }
+        }, (error) => {
+          console.error("Firestore onSnapshot Fehler:", error);
+          if (!appState) appState = loadLocalFallback(cleanCode);
+          setSyncStatus('local', cleanCode);
+          renderApp();
+        });
+      } catch (err) {
+        console.error("Verbindung zum Raum fehlgeschlagen:", err);
+        appState = loadLocalFallback(cleanCode);
+        setSyncStatus('local', cleanCode);
+        renderApp();
+      }
+    }
+
+    async function saveState() {
+      if (!appState) return;
+      appState.updatedAt = Date.now();
+      saveLocalFallback();
+      if (!isFirebaseReady || !currentUser || !db) return;
+      try {
+        const roomRef = getRoomDocRef(appState.roomCode);
+        await setDoc(roomRef, appState);
+      } catch (err) {
+        console.error("Firestore Speichern fehlgeschlagen:", err);
+        setSyncStatus('local', appState.roomCode);
+      }
+    }
+
+    /* ============================================================
+       6. MODUL-REGISTRY (ZUKUNFTSSICHERE ARCHITEKTUR)
+       ============================================================ */
+    const APP_MODULES = [
+      { id: "dashboard", title: "Übersicht",     shortTitle: "Heute",   icon: "🏠", core: true,  render: renderDashboardModule },
+      { id: "cleaning",  title: "Putzplan",      shortTitle: "Putzen",  icon: "🧹", core: false, render: renderCleaningModule },
+      { id: "shopping",  title: "Einkaufsplan",  shortTitle: "Einkauf", icon: "🛒", core: false, render: renderShoppingModule },
+      { id: "quests",    title: "Eigene Quests", shortTitle: "Quests",  icon: "⚔️", core: false, render: renderQuestsModule },
+      { id: "rewards",   title: "Belohnungen",   shortTitle: "Shop",    icon: "🏆", core: false, render: renderRewardsModule },
+    ];
+
+    /* ============================================================
+       7. FÄLLIGKEITSBERECHNUNG FÜR PUTZAUFGABEN
+       ============================================================ */
+    function getCleaningStatus(task) {
+      const intervalDays = INTERVALS[task.interval]?.days || 7;
+      const elapsedDays = (Date.now() - (task.lastDone || 0)) / 86400000;
+      const remaining = Math.ceil(intervalDays - elapsedDays);
+      const pct = Math.min(100, Math.round((elapsedDays / intervalDays) * 100));
+
+      if (remaining < 0) {
+        return { urgency: 3, isDue: true, label: "Überfällig", color: "text-rose-400", badge: "bg-rose-500/20 text-rose-300 border-rose-500/40", bar: "bg-rose-500", pct: 100 };
+      } else if (remaining === 0) {
+        return { urgency: 2, isDue: true, label: "Heute", color: "text-amber-400", badge: "bg-amber-500/20 text-amber-300 border-amber-500/40", bar: "bg-amber-400", pct: Math.max(85, pct) };
+      }
+      return { urgency: 1, isDue: false, label: `In ${remaining} ${remaining === 1 ? 'Tag' : 'Tagen'}`, color: "text-emerald-400", badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30", bar: "bg-emerald-500", pct };
+    }
+
+    /* ============================================================
+       8. RENDERER DER 5 KERNMODULE
+       ============================================================ */
+
+    // --- MODUL 1: ÜBERSICHT (DASHBOARD) ---
+    function renderDashboardModule() {
+      const p1 = appState.players.p1;
+      const p2 = appState.players.p2;
+      const rank = getRankForXp(appState.team.xp);
+      const nextRank = getNextRank(appState.team.xp);
+      const weeklyPct = Math.min(100, Math.round((appState.team.weeklyXp / appState.team.weeklyGoal) * 100));
+
+      const dueCleaning = [...appState.cleaningTasks]
+        .filter(t => getCleaningStatus(t).isDue)
+        .sort((a, b) => getCleaningStatus(b).urgency - getCleaningStatus(a).urgency)
+        .slice(0, 4);
+
+      const openQuests = appState.quests.filter(q => !q.done).slice(0, 3);
+      const openShoppingCount = appState.shoppingItems.filter(i => !i.checked).length;
+
+      return `
+        <div class="space-y-5 animate-pop-in">
+          <!-- Team-Level & Wochenziel -->
+          <section class="rounded-3xl bg-gradient-to-br from-[#111827] via-[#111827] to-emerald-950/40 border border-slate-800 p-4 sm:p-5 shadow-xl">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-2xl">
+                  ${rank.icon}
+                </div>
+                <div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-emerald-500/20 text-emerald-300">Level ${rank.level}</span>
+                    <span class="text-xs text-slate-400 font-medium">${appState.team.xp} Team-XP</span>
+                  </div>
+                  <h2 class="text-xl sm:text-2xl font-black text-white">${rank.name}</h2>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs text-slate-400">Wochenziel</div>
+                <div class="text-base sm:text-lg font-black text-amber-400">${appState.team.weeklyXp} / ${appState.team.weeklyGoal} XP</div>
+              </div>
+            </div>
+
+            <div class="w-full h-3.5 bg-[#090d16] rounded-full overflow-hidden border border-slate-800 mb-2">
+              <div class="progress-bar-fill h-full rounded-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400" style="width: ${weeklyPct}%"></div>
+            </div>
+            <div class="flex flex-wrap justify-between gap-1 text-xs text-slate-400">
+              <span>${weeklyPct}% geschafft ${appState.team.weeklyBonusClaimed ? '🎉 Bonus erhalten!' : '· +50 🪙 Team-Bonus'}</span>
+              <span>${nextRank ? `Nächster Rang: ${nextRank.name} (${nextRank.minXp - appState.team.xp} XP)` : 'Maximaler Rang! 👑'}</span>
+            </div>
+          </section>
+
+          <!-- Beide Spieler im Vergleich -->
+          <section class="grid grid-cols-2 gap-3">
+            ${[p1, p2].map(p => {
+              const isMe = p.id === activePlayerId;
+              return `
+                <button onclick="setActivePlayer('${p.id}')" class="tap-btn text-left rounded-2xl p-3.5 sm:p-4 bg-[#1e293b]/80 border ${isMe ? 'border-emerald-400/80 ring-1 ring-emerald-500/30' : 'border-slate-700/70 hover:border-slate-600'}">
+                  <div class="flex items-center justify-between gap-1 mb-2.5">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <span class="text-2xl sm:text-3xl leading-none">${p.avatar}</span>
+                      <div class="min-w-0">
+                        <div class="font-bold text-sm sm:text-base text-white truncate flex items-center gap-1.5">
+                          ${p.name}
+                          ${isMe ? '<span class="w-2 h-2 shrink-0 rounded-full bg-emerald-400"></span>' : ''}
+                        </div>
+                        <div class="text-xs text-slate-400">${p.xp} XP</div>
+                      </div>
+                    </div>
+                    <span class="shrink-0 text-xs font-bold px-2 py-0.5 rounded-lg bg-orange-500/15 text-orange-300 border border-orange-500/25">🔥 ${p.streak || 1}</span>
+                  </div>
+                  <div class="flex items-center justify-between pt-2 border-t border-slate-700/70 text-xs sm:text-sm">
+                    <span class="text-amber-400 font-extrabold">🪙 ${p.coins}</span>
+                    <span class="text-[11px] text-slate-400">${isMe ? 'Aktiv' : 'Wechseln'}</span>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </section>
+
+          <!-- Nächste fällige Top-Aufgaben (1-Tap) -->
+          <section class="space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-lg font-black text-white flex items-center gap-2">
+                <span>⚡</span> Jetzt abräumen
+              </h3>
+              <button onclick="switchTab('shopping')" class="tap-btn text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                🛒 Einkauf (${openShoppingCount})
+              </button>
+            </div>
+
+            ${(dueCleaning.length === 0 && openQuests.length === 0) ? `
+              <div class="rounded-3xl bg-[#111827] border border-slate-800 p-7 text-center">
+                <div class="text-4xl mb-2">🎉</div>
+                <div class="font-bold text-white text-base">Alles erledigt!</div>
+                <p class="text-xs sm:text-sm text-slate-400 mt-1">Euer Zuhause glänzt. Zeit für eine Belohnung im Shop!</p>
+              </div>
+            ` : `
+              <div class="space-y-2.5">
+                ${dueCleaning.map(t => {
+                  const diff = CLEANING_DIFFICULTIES[t.difficulty] || CLEANING_DIFFICULTIES.easy;
+                  const st = getCleaningStatus(t);
+                  return `
+                    <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#1e293b] border border-slate-700/80">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 mb-1">
+                          <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300">🧹 ${t.room}</span>
+                          <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${st.badge}">${st.label}</span>
+                        </div>
+                        <div class="font-bold text-white text-sm sm:text-base truncate">${t.title}</div>
+                        <div class="text-xs text-slate-400 mt-0.5">+${diff.xp} XP · +${diff.coins} 🪙</div>
+                      </div>
+                      <button onclick="completeCleaningTask('${t.id}', event)" class="tap-btn shrink-0 px-4 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20">
+                        ✓ Fertig
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+
+                ${openQuests.map(q => {
+                  const diff = QUEST_DIFFICULTIES[q.difficulty] || QUEST_DIFFICULTIES.easy;
+                  return `
+                    <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#1e293b] border border-slate-700/80">
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1.5 mb-1">
+                          <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-violet-500/15 text-violet-300">⚔️ Quest</span>
+                          <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${diff.badge}">${diff.label}</span>
+                        </div>
+                        <div class="font-bold text-white text-sm sm:text-base truncate">${q.title}</div>
+                        <div class="text-xs text-slate-400 mt-0.5">+${diff.xp} XP · +${diff.coins} 🪙</div>
+                      </div>
+                      <button onclick="completeQuest('${q.id}', event)" class="tap-btn shrink-0 px-4 py-3.5 rounded-xl bg-gradient-to-r from-violet-500 to-fuchsia-500 text-white font-black text-sm shadow-lg shadow-violet-500/20">
+                        ✓ Fertig
+                      </button>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </section>
+
+          <!-- Live-Aktivitätslog (24h-Format) -->
+          <section class="space-y-2.5">
+            <h3 class="text-base font-black text-white flex items-center gap-2"><span>📜</span> Live-Aktivitätslog</h3>
+            <div class="rounded-2xl bg-[#111827] border border-slate-800 divide-y divide-slate-800/80">
+              ${(appState.activityFeed || []).slice(0, 7).map(a => `
+                <div class="flex items-center justify-between gap-3 px-4 py-3 text-xs sm:text-sm">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="shrink-0">${a.icon || '✨'}</span>
+                    <span class="text-slate-200 truncate">${a.text}</span>
+                  </div>
+                  <span class="text-slate-500 font-mono text-[11px] shrink-0">${formatTime24(a.time)}</span>
+                </div>
+              `).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    // --- MODUL 2: PUTZPLAN ---
+    function renderCleaningModule() {
+      const rooms = [...new Set(appState.cleaningTasks.map(t => t.room))];
+      const filtered = appState.cleaningTasks
+        .filter(t => {
+          if (cleaningFilter === 'all') return true;
+          if (cleaningFilter === 'due') return getCleaningStatus(t).isDue;
+          return t.room === cleaningFilter;
+        })
+        .sort((a, b) => getCleaningStatus(b).pct - getCleaningStatus(a).pct);
+
+      return `
+        <div class="space-y-4 animate-pop-in">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-black text-white">🧹 Putzplan</h2>
+              <p class="text-xs sm:text-sm text-slate-400">Sortiert nach Dringlichkeit · 1-Tap erledigt & startet Timer neu.</p>
+            </div>
+            <button onclick="openNewCleaningModal()" class="tap-btn shrink-0 px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/20">
+              + Aufgabe
+            </button>
+          </div>
+
+          <!-- Filter-Chips -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            ${[
+              { id: 'all', label: 'Alle' },
+              { id: 'due', label: '🔥 Fällig' },
+              ...rooms.map(r => ({ id: r, label: r }))
+            ].map(f => `
+              <button onclick="setCleaningFilter('${f.id}')" class="tap-btn shrink-0 px-3.5 py-1.5 rounded-xl text-xs font-bold border ${cleaningFilter === f.id ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/60' : 'bg-[#111827] text-slate-400 border-slate-800 hover:text-white'}">
+                ${f.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Aufgaben-Karten -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            ${filtered.length === 0 ? `
+              <div class="md:col-span-2 rounded-2xl bg-[#111827] border border-slate-800 p-8 text-center text-slate-400 text-sm">
+                Keine Aufgaben in diesem Filter. ✨
+              </div>
+            ` : filtered.map(t => {
+              const diff = CLEANING_DIFFICULTIES[t.difficulty] || CLEANING_DIFFICULTIES.easy;
+              const st = getCleaningStatus(t);
+              const intLabel = INTERVALS[t.interval]?.label || t.interval;
+              return `
+                <div class="rounded-2xl bg-[#1e293b] border ${st.isDue ? 'border-rose-500/40' : 'border-slate-700/70'} p-4 flex flex-col justify-between gap-3.5">
+                  <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="text-xs font-bold px-2.5 py-0.5 rounded-lg bg-[#111827] text-cyan-300 border border-slate-700">${t.room}</span>
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${diff.badge}">${diff.label} · ${diff.xp} XP</span>
+                      </div>
+                      <button onclick="deleteCleaningTask('${t.id}')" title="Löschen" class="text-slate-500 hover:text-rose-400 text-xs px-1.5 py-0.5">✕</button>
+                    </div>
+                    <h3 class="font-bold text-white text-base mb-2">${t.title}</h3>
+                    <div class="flex items-center justify-between text-xs mb-1.5">
+                      <span class="text-slate-400">🔁 ${intLabel}</span>
+                      <span class="font-bold ${st.color}">${st.label}</span>
+                    </div>
+                    <div class="w-full h-2 bg-[#090d16] rounded-full overflow-hidden">
+                      <div class="progress-bar-fill h-full ${st.bar}" style="width: ${st.pct}%"></div>
+                    </div>
+                  </div>
+                  <button onclick="completeCleaningTask('${t.id}', event)" class="tap-btn w-full py-3.5 rounded-xl ${st.isDue ? 'bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black shadow-lg shadow-emerald-500/20' : 'bg-[#111827] hover:bg-slate-800 text-emerald-300 border border-slate-700 font-bold'} text-sm">
+                    ✓ Erledigt (+${diff.xp} XP · +${diff.coins} 🪙)
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- MODUL 3: EINKAUFSPLAN ---
+    function renderShoppingModule() {
+      const unchecked = appState.shoppingItems.filter(i => !i.checked);
+      const checked = appState.shoppingItems.filter(i => i.checked);
+
+      // Gruppieren nach Kategorie
+      const grouped = {};
+      for (const item of unchecked) {
+        const cat = item.category || 'Sonstiges';
+        if (!grouped[cat]) grouped[cat] = [];
+        grouped[cat].push(item);
+      }
+
+      return `
+        <div class="space-y-4 animate-pop-in">
+          <div>
+            <h2 class="text-2xl font-black text-white">🛒 Einkaufsplan</h2>
+            <p class="text-xs sm:text-sm text-slate-400">Abhaken gibt +5 XP / +2 🪙 · Abschluss bringt +25 XP Team-Bonus!</p>
+          </div>
+
+          <!-- Ultraschnelle Eingabeleiste -->
+          <form onsubmit="handleAddShoppingItem(event)" class="space-y-2">
+            <div class="flex gap-2">
+              <input id="shopping-input" type="text" placeholder="Artikel eingeben & Enter..." autocomplete="off"
+                class="flex-1 px-4 py-3.5 rounded-2xl bg-[#111827] border border-slate-700 focus:border-amber-400 focus:outline-none text-white placeholder-slate-500 text-sm sm:text-base" />
+              <button type="submit" class="tap-btn px-5 py-3.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-lg shadow-lg shadow-amber-500/20">
+                +
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <span class="text-[11px] text-slate-500 shrink-0">Kategorie:</span>
+              ${SHOPPING_CATEGORIES.map(cat => `
+                <button type="button" onclick="setShoppingCat('${cat}')" class="tap-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${selectedShoppingCat === cat ? 'bg-amber-500/20 text-amber-300 border-amber-400/50' : 'bg-[#111827] text-slate-400 border-slate-800'}">
+                  ${cat}
+                </button>
+              `).join('')}
+            </div>
+          </form>
+
+          <!-- Schnell-Chips -->
+          <div class="flex flex-wrap gap-2">
+            ${QUICK_SHOPPING_CHIPS.map(chip => `
+              <button onclick="quickAddShopping('${chip.name}', '${chip.category}')" class="tap-btn px-3 py-1.5 rounded-xl bg-[#1e293b] hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200">
+                + ${chip.name}
+              </button>
+            `).join('')}
+          </div>
+
+          <!-- Offene Artikel nach Kategorie -->
+          <div class="space-y-4">
+            ${unchecked.length === 0 ? `
+              <div class="rounded-2xl bg-[#111827] border border-slate-800 p-7 text-center text-slate-400 text-sm">
+                Einkaufsliste ist leer. 🎉
+              </div>
+            ` : Object.keys(grouped).map(cat => `
+              <div class="space-y-2">
+                <div class="text-xs font-black uppercase tracking-wider text-slate-400 px-1">${cat}</div>
+                ${grouped[cat].map(item => `
+                  <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#1e293b] border border-slate-700/80">
+                    <button onclick="toggleShoppingItem('${item.id}', event)" class="tap-btn flex items-center gap-3.5 flex-1 text-left">
+                      <span class="w-7 h-7 shrink-0 rounded-xl border-2 border-amber-400/80 flex items-center justify-center text-transparent">✓</span>
+                      <span class="font-bold text-white text-base">${item.name}</span>
+                    </button>
+                    <button onclick="deleteShoppingItem('${item.id}')" class="tap-btn p-2 text-slate-500 hover:text-rose-400">✕</button>
+                  </div>
+                `).join('')}
+              </div>
+            `).join('')}
+          </div>
+
+          <!-- Einklappbare "Im Wagen"-Liste + Abschluss-Bonus -->
+          ${checked.length > 0 ? `
+            <div class="pt-4 border-t border-slate-800 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <button onclick="toggleCartExpanded()" class="tap-btn flex items-center gap-2 text-xs font-black uppercase tracking-wider text-slate-300">
+                  <span>${cartExpanded ? '▼' : '▶'}</span>
+                  <span>Im Wagen (${checked.length})</span>
+                </button>
+                <button onclick="finishShoppingTrip(event)" class="tap-btn px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20 animate-pulse-glow">
+                  🎉 Einkauf abschließen (+25 XP)
+                </button>
+              </div>
+              ${cartExpanded ? `
+                <div class="space-y-1.5 opacity-70">
+                  ${checked.map(item => `
+                    <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#111827] border border-slate-800">
+                      <button onclick="toggleShoppingItem('${item.id}', event)" class="flex items-center gap-3 flex-1 text-left">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-xs">✓</span>
+                        <span class="line-through text-slate-400 font-medium text-sm">${item.name}</span>
+                      </button>
+                      <button onclick="deleteShoppingItem('${item.id}')" class="text-slate-600 hover:text-rose-400 px-2">✕</button>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // --- MODUL 4: EIGENE QUESTS ---
+    function renderQuestsModule() {
+      const filtered = appState.quests.filter(q => {
+        if (questFilter === 'open') return !q.done;
+        if (questFilter === 'mine') return !q.done && (q.assignedTo === activePlayerId || q.assignedTo === 'both' || q.assignedTo === 'any');
+        return q.done;
+      });
+
+      const getAssigneeLabel = (a) => {
+        if (a === 'both') return '🤝 Gemeinsam';
+        if (a === 'p1') return `${appState.players.p1.avatar} ${appState.players.p1.name}`;
+        if (a === 'p2') return `${appState.players.p2.avatar} ${appState.players.p2.name}`;
+        return '✨ Egal';
+      };
+
+      return `
+        <div class="space-y-4 animate-pop-in">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-black text-white">⚔️ Eigene Quests</h2>
+              <p class="text-xs sm:text-sm text-slate-400">Einmalige oder wiederkehrende Aufgaben für euch beide.</p>
+            </div>
+            <button onclick="openNewQuestModal()" class="tap-btn shrink-0 px-4 py-2.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-black text-sm shadow-lg shadow-violet-500/25">
+              + Neue Quest
+            </button>
+          </div>
+
+          <!-- Filter -->
+          <div class="flex gap-2">
+            ${[
+              { id: 'open', label: 'Offen' },
+              { id: 'mine', label: 'Meine' },
+              { id: 'done', label: 'Erledigt' }
+            ].map(f => `
+              <button onclick="setQuestFilter('${f.id}')" class="tap-btn px-4 py-1.5 rounded-xl text-xs font-bold border ${questFilter === f.id ? 'bg-violet-500/20 text-violet-300 border-violet-400/60' : 'bg-[#111827] text-slate-400 border-slate-800'}">
+                ${f.label}
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="space-y-2.5">
+            ${filtered.length === 0 ? `
+              <div class="rounded-2xl bg-[#111827] border border-slate-800 p-8 text-center text-slate-400 text-sm">
+                Keine Quests in dieser Ansicht. ⚔️
+              </div>
+            ` : filtered.map(q => {
+              const diff = QUEST_DIFFICULTIES[q.difficulty] || QUEST_DIFFICULTIES.easy;
+              return `
+                <div class="flex items-center justify-between gap-3 p-4 rounded-2xl bg-[#1e293b] border border-slate-700/80 ${q.done ? 'opacity-65' : ''}">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${diff.badge}">${diff.label} · ${diff.xp} XP</span>
+                      <span class="text-[11px] px-2 py-0.5 rounded-md bg-[#111827] text-slate-300">${getAssigneeLabel(q.assignedTo)}</span>
+                      ${q.recurring ? '<span class="text-[11px] px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300">🔁 Wiederkehrend</span>' : ''}
+                    </div>
+                    <div class="font-bold text-white text-base ${q.done ? 'line-through text-slate-400' : ''}">${q.title}</div>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    ${!q.done ? `
+                      <button onclick="completeQuest('${q.id}', event)" class="tap-btn px-4 py-3 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-black text-sm shadow-md shadow-violet-500/20">
+                        ✓ Fertig
+                      </button>
+                    ` : `
+                      <button onclick="reopenQuest('${q.id}')" class="tap-btn px-3 py-2 rounded-xl bg-[#111827] text-xs font-bold text-slate-300 border border-slate-700">
+                        ↺ Öffnen
+                      </button>
+                    `}
+                    <button onclick="deleteQuest('${q.id}')" class="tap-btn p-2 text-slate-500 hover:text-rose-400">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    // --- MODUL 5: BELOHNUNGEN, GUTSCHEINE & ERFOLGE ---
+    function renderRewardsModule() {
+      const player = appState.players[activePlayerId];
+      const unlocked = appState.unlockedAchievements || [];
+      const vouchers = appState.vouchers || [];
+
+      return `
+        <div class="space-y-6 animate-pop-in">
+          <!-- Belohnungs-Shop -->
+          <section class="space-y-3">
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-black text-white">🎁 Belohnungs-Shop</h2>
+                <p class="text-xs sm:text-sm text-slate-400">${player.avatar} ${player.name} hat <span class="text-amber-400 font-bold">${player.coins} 🪙</span> Guthaben.</p>
+              </div>
+              <button onclick="openNewRewardModal()" class="tap-btn shrink-0 px-4 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-sm shadow-lg shadow-rose-500/20">
+                + Belohnung
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${appState.rewards.map(r => {
+                const canAfford = player.coins >= r.cost;
+                return `
+                  <div class="rounded-2xl bg-[#1e293b] border border-slate-700/80 p-4 flex flex-col justify-between gap-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="flex items-center gap-3">
+                        <div class="w-12 h-12 shrink-0 rounded-2xl bg-rose-500/15 border border-rose-500/25 flex items-center justify-center text-2xl">${r.icon}</div>
+                        <div>
+                          <h3 class="font-bold text-white text-base">${r.title}</h3>
+                          <p class="text-xs text-slate-400">${r.desc || ''}</p>
+                        </div>
+                      </div>
+                      <button onclick="deleteReward('${r.id}')" class="text-slate-500 hover:text-rose-400 text-xs p-1">✕</button>
+                    </div>
+                    <button onclick="redeemReward('${r.id}', event)" ${canAfford ? '' : 'disabled'}
+                      class="tap-btn w-full py-3 rounded-xl font-black text-sm ${canAfford ? 'bg-gradient-to-r from-amber-400 to-rose-500 text-slate-950 shadow-lg shadow-rose-500/20' : 'bg-[#111827] text-slate-500 border border-slate-800 cursor-not-allowed'}">
+                      ${canAfford ? `Einlösen für ${r.cost} 🪙` : `Noch ${r.cost - player.coins} 🪙 fehlen`}
+                    </button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+
+          <!-- Eingelöste Gutscheine -->
+          <section class="space-y-2.5">
+            <h3 class="text-lg font-black text-white">🎟️ Eingelöste Gutscheine (${vouchers.filter(v => !v.used).length} offen)</h3>
+            ${vouchers.length === 0 ? `
+              <div class="rounded-2xl bg-[#111827] border border-slate-800 p-5 text-center text-xs sm:text-sm text-slate-400">
+                Noch keine Gutscheine eingelöst. Sammelt Münzen und gönnt euch was!
+              </div>
+            ` : `
+              <div class="space-y-2">
+                ${vouchers.map(v => `
+                  <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-[#111827] border ${v.used ? 'border-slate-800 opacity-55' : 'border-amber-500/40'}">
+                    <div class="flex items-center gap-3 min-w-0">
+                      <span class="text-2xl">${v.icon}</span>
+                      <div class="min-w-0">
+                        <div class="font-bold text-sm text-white truncate ${v.used ? 'line-through text-slate-400' : ''}">${v.title}</div>
+                        <div class="text-[11px] text-slate-400">Für ${v.ownerAvatar} ${v.ownerName} · ${formatTime24(v.createdAt)}</div>
+                      </div>
+                    </div>
+                    <button onclick="toggleVoucherUsed('${v.id}')" class="tap-btn shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold ${v.used ? 'bg-slate-800 text-slate-400' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">
+                      ${v.used ? 'Genutzt ✓' : 'Abhaken'}
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </section>
+
+          <!-- Erfolge / Achievements -->
+          <section class="space-y-3">
+            <h3 class="text-lg font-black text-white">🏆 Erfolge (${unlocked.length}/${ACHIEVEMENTS_DEF.length})</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              ${ACHIEVEMENTS_DEF.map(ach => {
+                const isDone = unlocked.includes(ach.id);
+                return `
+                  <div class="rounded-2xl p-3.5 border ${isDone ? 'bg-amber-500/10 border-amber-400/50' : 'bg-[#111827] border-slate-800 opacity-55'}">
+                    <div class="flex items-center justify-between mb-1">
+                      <span class="text-2xl ${isDone ? '' : 'grayscale'}">${ach.icon}</span>
+                      <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300">+${ach.coins} 🪙</span>
+                    </div>
+                    <div class="font-bold text-sm text-white">${ach.title}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${ach.desc}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        </div>
+      `;
+    }
+
+    /* ============================================================
+       9. INTERAKTIONS-HANDLER (GLOBAL FÜR INLINE ONCLICK)
+       ============================================================ */
+    window.switchTab = (tabId) => {
+      activeTab = tabId;
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.switchActivePlayer = () => {
+      activePlayerId = activePlayerId === 'p1' ? 'p2' : 'p1';
+      safeSetLS('hausquest_player_id', activePlayerId);
+      playSound('pop');
+      const p = appState.players[activePlayerId];
+      showToast(`Aktiver Spieler: ${p.name}`, "Alle Punkte gehen jetzt auf dieses Konto.", p.avatar);
+      renderApp();
+    };
+
+    window.setActivePlayer = (id) => {
+      if (activePlayerId === id) return;
+      activePlayerId = id;
+      safeSetLS('hausquest_player_id', activePlayerId);
+      playSound('pop');
+      renderApp();
+    };
+
+    window.toggleMute = () => {
+      isMuted = !isMuted;
+      document.getElementById('mute-btn').textContent = isMuted ? '🔇' : '🔊';
+      showToast(isMuted ? "Sound aus" : "Sound an", "", isMuted ? "🔇" : "🔊");
+    };
+
+    function copyTextFallback(text) {
+      const temp = document.createElement('textarea');
+      temp.value = text;
+      document.body.appendChild(temp);
+      temp.select();
+      try { document.execCommand('copy'); } catch {}
+      temp.remove();
+    }
+
+    window.copyRoomCode = () => {
+      if (!appState?.roomCode) return;
+      copyTextFallback(appState.roomCode);
+      showToast("Raum-Code kopiert!", appState.roomCode, "📋", "border-cyan-500/50");
+    };
+
+    window.copyInviteLink = () => {
+      if (!appState?.roomCode) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', appState.roomCode);
+      copyTextFallback(url.toString());
+      showToast("Einladungslink kopiert!", "Einfach an Handy 2 schicken & öffnen.", "🔗", "border-emerald-500/50");
+    };
+
+    // Putzplan
+    window.setCleaningFilter = (f) => { cleaningFilter = f; renderApp(); };
+
+    window.completeCleaningTask = (id, event) => {
+      const task = appState.cleaningTasks.find(t => t.id === id);
+      if (!task) return;
+      const diff = CLEANING_DIFFICULTIES[task.difficulty] || CLEANING_DIFFICULTIES.easy;
+      // Undo-Snapshot vor Änderung sichern
+      const prevLastDone = task.lastDone;
+      task.lastDone = Date.now();
+      // Undo nutzt lastUndoState vor awardCompletion; damit lastDone auch zurückgesetzt wird:
+      const snapshot = JSON.parse(JSON.stringify(appState));
+      snapshot.cleaningTasks.find(t => t.id === id).lastDone = prevLastDone;
+      lastUndoState = snapshot;
+
+      awardCompletion({
+        baseXp: diff.xp,
+        baseCoins: diff.coins,
+        activityText: task.title,
+        icon: "🧹",
+        event,
+        isCleaning: true,
+        enableUndo: true
+      });
+    };
+
+    window.deleteCleaningTask = (id) => {
+      appState.cleaningTasks = appState.cleaningTasks.filter(t => t.id !== id);
+      saveState(); renderApp();
+    };
+
+    // Einkauf
+    window.setShoppingCat = (cat) => { selectedShoppingCat = cat; renderApp(); };
+    window.toggleCartExpanded = () => { cartExpanded = !cartExpanded; renderApp(); };
+
+    window.handleAddShoppingItem = (e) => {
+      e.preventDefault();
+      const input = document.getElementById('shopping-input');
+      const name = input.value.trim();
+      if (!name) return;
+      appState.shoppingItems.unshift({ id: 's_' + Date.now(), name, category: selectedShoppingCat, checked: false, addedBy: activePlayerId });
+      input.value = '';
+      playSound('pop');
+      saveState(); renderApp();
+      setTimeout(() => document.getElementById('shopping-input')?.focus(), 20);
+    };
+
+    window.quickAddShopping = (name, category) => {
+      appState.shoppingItems.unshift({ id: 's_' + Date.now(), name, category, checked: false, addedBy: activePlayerId });
+      playSound('pop');
+      saveState(); renderApp();
+    };
+
+    window.toggleShoppingItem = (id, event) => {
+      const item = appState.shoppingItems.find(i => i.id === id);
+      if (!item) return;
+      item.checked = !item.checked;
+      if (item.checked) {
+        awardCompletion({
+          baseXp: 5,
+          baseCoins: 2,
+          activityText: `${item.name} eingepackt`,
+          icon: "🛒",
+          event,
+          sound: "pop",
+          showConfetti: false
+        });
+      } else {
+        saveState(); renderApp();
+      }
+    };
+
+    window.deleteShoppingItem = (id) => {
+      appState.shoppingItems = appState.shoppingItems.filter(i => i.id !== id);
+      saveState(); renderApp();
+    };
+
+    window.finishShoppingTrip = (event) => {
+      const count = appState.shoppingItems.filter(i => i.checked).length;
+      if (count === 0) return;
+      appState.shoppingItems = appState.shoppingItems.filter(i => !i.checked);
+      appState.stats.shoppingTrips = (appState.stats.shoppingTrips || 0) + 1;
+      awardCompletion({
+        baseXp: 25,
+        baseCoins: 20,
+        activityText: `Einkauf abgeschlossen (${count} Artikel)`,
+        icon: "🛒",
+        event,
+        sound: "fanfare",
+        showConfetti: true
+      });
+    };
+
+    // Quests
+    window.setQuestFilter = (f) => { questFilter = f; renderApp(); };
+
+    window.completeQuest = (id, event) => {
+      const q = appState.quests.find(x => x.id === id);
+      if (!q) return;
+      const diff = QUEST_DIFFICULTIES[q.difficulty] || QUEST_DIFFICULTIES.easy;
+      if (!q.recurring) q.done = true;
+      awardCompletion({
+        baseXp: diff.xp,
+        baseCoins: diff.coins,
+        activityText: q.title,
+        icon: "⚔️",
+        event
+      });
+    };
+
+    window.reopenQuest = (id) => {
+      const q = appState.quests.find(x => x.id === id);
+      if (q) { q.done = false; saveState(); renderApp(); }
+    };
+
+    window.deleteQuest = (id) => {
+      appState.quests = appState.quests.filter(q => q.id !== id);
+      saveState(); renderApp();
+    };
+
+    // Belohnungen & Gutscheine
+    window.redeemReward = (id, event) => {
+      const r = appState.rewards.find(x => x.id === id);
+      const player = appState.players[activePlayerId];
+      if (!r || player.coins < r.cost) return;
+
+      player.coins -= r.cost;
+      appState.stats.rewardsRedeemed = (appState.stats.rewardsRedeemed || 0) + 1;
+      appState.vouchers = appState.vouchers || [];
+      appState.vouchers.unshift({
+        id: 'v_' + Date.now(),
+        title: r.title,
+        icon: r.icon,
+        ownerName: player.name,
+        ownerAvatar: player.avatar,
+        createdAt: Date.now(),
+        used: false
+      });
+
+      appState.activityFeed.unshift({
+        id: 'rew_' + Date.now(),
+        text: `${player.avatar} ${player.name} hat "${r.title}" eingelöst!`,
+        time: Date.now(),
+        icon: r.icon
+      });
+
+      playSound('coin');
+      spawnConfetti(event?.clientX || window.innerWidth / 2, event?.clientY || window.innerHeight / 2, 65);
+      showToast("Gutschein erhalten!", `${r.title} liegt jetzt bei euren Gutscheinen.`, r.icon, "border-rose-500/60");
+      saveState(); renderApp();
+    };
+
+    window.toggleVoucherUsed = (id) => {
+      const v = (appState.vouchers || []).find(x => x.id === id);
+      if (!v) return;
+      v.used = !v.used;
+      playSound('pop');
+      saveState(); renderApp();
+    };
+
+    window.deleteReward = (id) => {
+      appState.rewards = appState.rewards.filter(r => r.id !== id);
+      saveState(); renderApp();
+    };
+
+    /* ============================================================
+       10. MODALS (FORMULARE & EINSTELLUNGEN)
+       ============================================================ */
+    window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+
+    window.openNewCleaningModal = () => {
+      document.getElementById('form-modal-title').textContent = "🧹 Neue Putzaufgabe";
+      document.getElementById('form-modal-body').innerHTML = `
+        <form onsubmit="submitNewCleaning(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Aufgabe</label>
+            <input id="c-title" required placeholder="z.B. Fenster putzen" class="w-full px-3.5 py-3 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-400 mb-1">Raum</label>
+              <input id="c-room" required value="Wohnzimmer" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-400 mb-1">Intervall</label>
+              <select id="c-interval" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm">
+                <option value="daily">Täglich</option>
+                <option value="every3">Alle 3 Tage</option>
+                <option value="weekly" selected>Wöchentlich</option>
+                <option value="biweekly">Alle 2 Wochen</option>
+                <option value="monthly">Monatlich</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Schwierigkeit</label>
+            <select id="c-diff" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm">
+              <option value="easy">Leicht (15 XP / 10 🪙)</option>
+              <option value="medium" selected>Mittel (30 XP / 20 🪙)</option>
+              <option value="boss">Boss (60 XP / 45 🪙)</option>
+            </select>
+          </div>
+          <button type="submit" class="tap-btn w-full py-3.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-sm">Speichern</button>
+        </form>
+      `;
+      document.getElementById('form-modal').classList.remove('hidden');
+    };
+
+    window.submitNewCleaning = (e) => {
+      e.preventDefault();
+      appState.cleaningTasks.push({
+        id: 'c_' + Date.now(),
+        title: document.getElementById('c-title').value.trim(),
+        room: document.getElementById('c-room').value.trim() || 'Allgemein',
+        interval: document.getElementById('c-interval').value,
+        difficulty: document.getElementById('c-diff').value,
+        lastDone: 0
+      });
+      closeModal('form-modal');
+      playSound('pop');
+      saveState(); renderApp();
+    };
+
+    window.openNewQuestModal = () => {
+      document.getElementById('form-modal-title').textContent = "⚔️ Neue Quest erstellen";
+      document.getElementById('form-modal-body').innerHTML = `
+        <form onsubmit="submitNewQuest(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Titel</label>
+            <input id="q-title" required placeholder="z.B. Altglas wegbringen" class="w-full px-3.5 py-3 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-400 mb-1">Zuweisung</label>
+              <select id="q-assign" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm">
+                <option value="any">✨ Egal</option>
+                <option value="p1">${appState.players.p1.avatar} ${appState.players.p1.name}</option>
+                <option value="p2">${appState.players.p2.avatar} ${appState.players.p2.name}</option>
+                <option value="both">🤝 Gemeinsam</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-400 mb-1">XP-Stufe</label>
+              <select id="q-diff" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm">
+                <option value="easy">Mini (15 XP)</option>
+                <option value="medium" selected>Normal (30 XP)</option>
+                <option value="boss">Episch (60 XP)</option>
+              </select>
+            </div>
+          </div>
+          <label class="flex items-center gap-2 text-sm text-slate-300 cursor-pointer">
+            <input id="q-rec" type="checkbox" class="rounded bg-[#090d16] border-slate-700" />
+            Wiederkehrende Quest
+          </label>
+          <button type="submit" class="tap-btn w-full py-3.5 rounded-xl bg-violet-500 hover:bg-violet-400 text-white font-black text-sm">Quest anlegen</button>
+        </form>
+      `;
+      document.getElementById('form-modal').classList.remove('hidden');
+    };
+
+    window.submitNewQuest = (e) => {
+      e.preventDefault();
+      appState.quests.unshift({
+        id: 'q_' + Date.now(),
+        title: document.getElementById('q-title').value.trim(),
+        assignedTo: document.getElementById('q-assign').value,
+        difficulty: document.getElementById('q-diff').value,
+        recurring: document.getElementById('q-rec').checked,
+        done: false
+      });
+      closeModal('form-modal');
+      playSound('pop');
+      saveState(); renderApp();
+    };
+
+    window.openNewRewardModal = () => {
+      document.getElementById('form-modal-title').textContent = "🎁 Neue Belohnung";
+      document.getElementById('form-modal-body').innerHTML = `
+        <form onsubmit="submitNewReward(event)" class="space-y-4">
+          <div class="grid grid-cols-4 gap-2">
+            <div>
+              <label class="block text-xs font-bold text-slate-400 mb-1">Emoji</label>
+              <input id="r-icon" value="🍕" class="w-full px-2 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-center text-lg" />
+            </div>
+            <div class="col-span-3">
+              <label class="block text-xs font-bold text-slate-400 mb-1">Titel</label>
+              <input id="r-title" required placeholder="z.B. Pizza bestellen" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Beschreibung</label>
+            <input id="r-desc" placeholder="Kurze Beschreibung..." class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Kosten (Coins 🪙)</label>
+            <input id="r-cost" type="number" min="10" step="10" value="80" class="w-full px-3 py-2.5 rounded-xl bg-[#090d16] border border-slate-700 text-white text-sm" />
+          </div>
+          <button type="submit" class="tap-btn w-full py-3.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white font-black text-sm">Belohnung speichern</button>
+        </form>
+      `;
+      document.getElementById('form-modal').classList.remove('hidden');
+    };
+
+    window.submitNewReward = (e) => {
+      e.preventDefault();
+      appState.rewards.push({
+        id: 'r_' + Date.now(),
+        icon: document.getElementById('r-icon').value || '🎁',
+        title: document.getElementById('r-title').value.trim(),
+        desc: document.getElementById('r-desc').value.trim(),
+        cost: parseInt(document.getElementById('r-cost').value, 10) || 80
+      });
+      closeModal('form-modal');
+      playSound('pop');
+      saveState(); renderApp();
+    };
+
+    window.openSettingsModal = () => {
+      const p1 = appState.players.p1;
+      const p2 = appState.players.p2;
+
+      document.getElementById('settings-modal-body').innerHTML = `
+        <!-- 1. 2-Handy Echtzeit-Sync -->
+        <section class="space-y-3">
+          <h3 class="text-xs font-black uppercase tracking-wider text-cyan-400">🔗 2-Handy Echtzeit-Sync</h3>
+          <div class="p-4 rounded-2xl bg-[#090d16] border border-slate-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-[11px] text-slate-400">Aktueller Haushalts-Raum</div>
+                <div class="text-xl font-mono font-black text-white">${appState.roomCode}</div>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="copyRoomCode()" class="tap-btn px-3 py-2 rounded-xl bg-[#1e293b] text-cyan-300 border border-cyan-500/30 text-xs font-bold">📋 Code</button>
+                <button onclick="copyInviteLink()" class="tap-btn px-3 py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold">🔗 Link teilen</button>
+              </div>
+            </div>
+            <form onsubmit="handleJoinRoom(event)" class="flex gap-2 pt-3 border-t border-slate-800">
+              <input id="join-room-input" placeholder="Raum-Code (z.B. HAUS-7K2)" class="flex-1 px-3 py-2.5 rounded-xl bg-[#111827] border border-slate-700 text-white text-xs font-mono uppercase" />
+              <button type="submit" class="tap-btn px-3.5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs">Beitreten</button>
+            </form>
+            <button onclick="createNewRoom()" class="tap-btn w-full py-2 rounded-xl bg-[#111827] hover:bg-[#1e293b] border border-slate-800 text-xs font-semibold text-slate-300">
+              + Neuen leeren Raum erstellen
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. Spielerprofile (live synchronisiert) -->
+        <section class="space-y-3">
+          <h3 class="text-xs font-black uppercase tracking-wider text-emerald-400">👥 Spielerprofile</h3>
+          <form onsubmit="savePlayerProfiles(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-3 rounded-2xl bg-[#090d16] border border-slate-800 space-y-2">
+              <div class="text-[11px] font-bold text-slate-400">Spieler 1</div>
+              <div class="flex gap-2">
+                <input id="set-p1-av" value="${p1.avatar}" class="w-12 px-2 py-2 rounded-xl bg-[#111827] border border-slate-700 text-center text-lg" />
+                <input id="set-p1-name" value="${p1.name}" class="flex-1 px-3 py-2 rounded-xl bg-[#111827] border border-slate-700 text-white text-sm" />
+              </div>
+            </div>
+            <div class="p-3 rounded-2xl bg-[#090d16] border border-slate-800 space-y-2">
+              <div class="text-[11px] font-bold text-slate-400">Spieler 2</div>
+              <div class="flex gap-2">
+                <input id="set-p2-av" value="${p2.avatar}" class="w-12 px-2 py-2 rounded-xl bg-[#111827] border border-slate-700 text-center text-lg" />
+                <input id="set-p2-name" value="${p2.name}" class="flex-1 px-3 py-2 rounded-xl bg-[#111827] border border-slate-700 text-white text-sm" />
+              </div>
+            </div>
+            <button type="submit" class="sm:col-span-2 tap-btn py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs">Profile speichern</button>
+          </form>
+        </section>
+
+        <!-- 3. Module & Erweiterungs-Slots -->
+        <section class="space-y-3">
+          <h3 class="text-xs font-black uppercase tracking-wider text-violet-400">🧩 Module & Erweiterungen</h3>
+          <div class="space-y-2">
+            ${APP_MODULES.filter(m => !m.core).map(m => {
+              const enabled = appState.enabledModules?.[m.id] !== false;
+              return `
+                <div class="flex items-center justify-between p-3 rounded-xl bg-[#090d16] border border-slate-800">
+                  <span class="text-sm font-bold text-white flex items-center gap-2"><span>${m.icon}</span> ${m.title}</span>
+                  <button onclick="toggleModule('${m.id}')" class="tap-btn px-3 py-1 rounded-lg text-xs font-bold ${enabled ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40' : 'bg-slate-800 text-slate-400'}">
+                    ${enabled ? 'Aktiv' : 'Aus'}
+                  </button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div class="pt-1 space-y-2">
+            <div class="text-[11px] font-bold text-slate-400">Vorbereitete Erweiterungs-Slots:</div>
+            ${FUTURE_EXTENSIONS.map(ext => `
+              <div class="flex items-center justify-between p-3 rounded-xl bg-[#090d16]/70 border border-dashed border-slate-800">
+                <div class="flex items-center gap-2.5">
+                  <span class="text-xl opacity-75">${ext.icon}</span>
+                  <div>
+                    <div class="text-xs font-bold text-slate-300">${ext.title}</div>
+                    <div class="text-[11px] text-slate-500">${ext.desc}</div>
+                  </div>
+                </div>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-800 text-slate-400 shrink-0">Slot frei</span>
+              </div>
+            `).join('')}
+          </div>
+        </section>
+
+        <!-- 4. JSON Export & Import -->
+        <section class="pt-3 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-slate-400">Backup (JSON)</span>
+          <div class="flex gap-2">
+            <button onclick="exportBackupJson()" class="tap-btn px-3.5 py-2 rounded-xl bg-[#1e293b] hover:bg-slate-700 text-slate-200 font-bold text-xs">
+              💾 Export
+            </button>
+            <label class="tap-btn cursor-pointer px-3.5 py-2 rounded-xl bg-[#1e293b] hover:bg-slate-700 text-slate-200 font-bold text-xs">
+              📂 Import
+              <input type="file" accept=".json" onchange="importBackupJson(event)" class="hidden" />
+            </label>
+          </div>
+        </section>
+      `;
+      document.getElementById('settings-modal').classList.remove('hidden');
+    };
+
+    window.handleJoinRoom = (e) => {
+      e.preventDefault();
+      const code = document.getElementById('join-room-input').value.trim().toUpperCase();
+      if (code.length < 3) return;
+      closeModal('settings-modal');
+      connectToRoom(code);
+      showToast("Raum gewechselt!", `Verbunden mit ${code}`, "🔗");
+    };
+
+    window.createNewRoom = () => {
+      const newCode = generateRoomCode();
+      closeModal('settings-modal');
+      connectToRoom(newCode);
+      showToast("Neuer Raum erstellt!", `Dein neuer Code: ${newCode}`, "🏠");
+    };
+
+    window.savePlayerProfiles = (e) => {
+      e.preventDefault();
+      appState.players.p1.avatar = document.getElementById('set-p1-av').value || '🦊';
+      appState.players.p1.name = document.getElementById('set-p1-name').value.trim() || 'Spieler 1';
+      appState.players.p2.avatar = document.getElementById('set-p2-av').value || '🐼';
+      appState.players.p2.name = document.getElementById('set-p2-name').value.trim() || 'Spieler 2';
+      saveState(); renderApp();
+      showToast("Profile gespeichert!", "Live auf beiden Handys aktualisiert.", "✅");
+    };
+
+    window.toggleModule = (modId) => {
+      appState.enabledModules = appState.enabledModules || {};
+      appState.enabledModules[modId] = !(appState.enabledModules[modId] !== false);
+      if (!appState.enabledModules[modId] && activeTab === modId) activeTab = 'dashboard';
+      saveState(); renderApp(); openSettingsModal();
+    };
+
+    window.exportBackupJson = () => {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `hausquest-backup-${appState.roomCode}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Backup exportiert!", "", "💾");
+    };
+
+    window.importBackupJson = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!parsed.players || !parsed.cleaningTasks) throw new Error("Ungültiges Format");
+          parsed.roomCode = appState.roomCode; // Aktuellen Raum beibehalten
+          appState = parsed;
+          saveState(); renderApp();
+          closeModal('settings-modal');
+          showToast("Backup importiert!", "Alle Daten wurden wiederhergestellt.", "📂");
+        } catch {
+          showToast("Import fehlgeschlagen", "Bitte eine gültige HausQuest-JSON-Datei wählen.", "⚠️", "border-rose-500/60");
+        }
+      };
+      reader.readAsText(file);
+    };
+
+    /* ============================================================
+       11. HAUPT-RENDERER
+       ============================================================ */
+    function renderApp() {
+      if (!appState) return;
+
+      const p = appState.players[activePlayerId] || appState.players.p1;
+      document.getElementById('header-player-avatar').textContent = p.avatar;
+      document.getElementById('header-player-name').textContent = p.name;
+      document.getElementById('header-player-coins').textContent = p.coins;
+
+      const visibleModules = APP_MODULES.filter(m => m.core || appState.enabledModules?.[m.id] !== false);
+
+      document.getElementById('desktop-nav').innerHTML = visibleModules.map(m => {
+        const isActive = m.id === activeTab;
+        return `
+          <button onclick="switchTab('${m.id}')" class="tap-btn w-full flex items-center gap-3 px-3.5 py-3 rounded-xl font-bold text-sm ${isActive ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' : 'text-slate-400 hover:bg-[#1e293b] hover:text-white border border-transparent'}">
+            <span class="text-lg">${m.icon}</span>
+            <span>${m.title}</span>
+          </button>
+        `;
+      }).join('');
+
+      document.getElementById('mobile-nav').innerHTML = visibleModules.map(m => {
+        const isActive = m.id === activeTab;
+        return `
+          <button onclick="switchTab('${m.id}')" class="tap-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl min-w-[58px] ${isActive ? 'text-emerald-400' : 'text-slate-400'}">
+            <span class="text-xl leading-none mb-1 ${isActive ? 'scale-110 transition-transform' : ''}">
