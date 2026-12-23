@@ -267,14 +267,14 @@
        Firebase Console ein. In der Canvas-Vorschau wird automatisch
        __firebase_config verwendet.
        ============================================================ */
-    const CUSTOM_FIREBASE_CONFIG = {
-      apiKey: "",
-      authDomain: "",
-      projectId: "",
-      storageBucket: "",
-      messagingSenderId: "",
-      appId: ""
-    };
+   const firebaseConfig = {
+    apiKey: "AIzaSyCNDvrGUmFqGlR_637An4smF3iNOluxvtc",
+    authDomain: "haushaltsplaner-4024e.firebaseapp.com",
+    projectId: "haushaltsplaner-4024e",
+    storageBucket: "haushaltsplaner-4024e.firebasestorage.app",
+    messagingSenderId: "261185596765",
+    appId: "1:261185596765:web:f099ab9e4194ebad050cb4"
+  };
 
     /* ============================================================
        1. KONSTANTEN, RÄNGE, ERFOLGE & STANDARDDATEN
