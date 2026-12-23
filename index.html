@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="de" class="dark">
 <head>
@@ -267,14 +266,14 @@
        Firebase Console ein. In der Canvas-Vorschau wird automatisch
        __firebase_config verwendet.
        ============================================================ */
-   const firebaseConfig = {
-    apiKey: "AIzaSyCNDvrGUmFqGlR_637An4smF3iNOluxvtc",
-    authDomain: "haushaltsplaner-4024e.firebaseapp.com",
-    projectId: "haushaltsplaner-4024e",
-    storageBucket: "haushaltsplaner-4024e.firebasestorage.app",
-    messagingSenderId: "261185596765",
-    appId: "1:261185596765:web:f099ab9e4194ebad050cb4"
-  };
+    const CUSTOM_FIREBASE_CONFIG = {
+      apiKey: "AIzaSyCNDvrGUmFqGlR_637An4smF3iNOluxvtc",
+      authDomain: "haushaltsplaner-4024e.firebaseapp.com",
+      projectId: "haushaltsplaner-4024e",
+      storageBucket: "haushaltsplaner-4024e.firebasestorage.app",
+      messagingSenderId: "261185596765",
+      appId: "1:261185596765:web:f099ab9e4194ebad050cb4"
+    };
 
     /* ============================================================
        1. KONSTANTEN, RÄNGE, ERFOLGE & STANDARDDATEN
@@ -2056,4 +2055,19 @@
         const isActive = m.id === activeTab;
         return `
           <button onclick="switchTab('${m.id}')" class="tap-btn flex flex-col items-center justify-center py-1 px-2 rounded-xl min-w-[58px] ${isActive ? 'text-emerald-400' : 'text-slate-400'}">
-            <span class="text-xl leading-none mb-1 ${isActive ? 'scale-110 transition-transform' : ''}">
+            <span class="text-xl leading-none mb-1 ${isActive ? 'scale-110 transition-transform' : ''}">${m.icon}</span>
+            <span class="text-[10px] font-bold">${m.shortTitle}</span>
+          </button>
+        `;
+      }).join('');
+
+      const currentMod = visibleModules.find(m => m.id === activeTab) || visibleModules[0];
+      document.getElementById('app-content').innerHTML = currentMod.render();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initFirebaseAndRoom();
+    });
+  </script>
+</body>
+</html>
